@@ -1,0 +1,13 @@
+.venv/
+**/.venv/
+venv-py39/
+**/venv-py39/
+*venv*/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pt
+.idea/
+.ipynb_checkpoints/
+.DS_Store
+**/.DS_Store
