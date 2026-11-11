@@ -61,6 +61,6 @@ class RT_KalmanNet_GRU_nn(nn.Module):
         gru_out = gru_out.view(-1)
 
         # 3) Fully Connected Output Layer (sigmoid o softplus/exp per garantire c_t > 0)
-        final_output = torch.sigmoid(self.output_layer(gru_out))
+        final_output = torch.exp(self.output_layer(gru_out))
 
         return final_output

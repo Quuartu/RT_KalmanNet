@@ -62,7 +62,7 @@ class RT_KalmanNet_nn(nn.Module):
             dnn_output = torch.relu(layer(dnn_output))
             
         # output layer
-        final_output = torch.sigmoid(self.output_layer(dnn_output)) #I apply exp to guarantee that the value c will be positive
+        final_output = torch.exp(self.output_layer(dnn_output)) #I apply exp to guarantee that the value c will be positive
         
         # Update the previous output
         self.previous_output = final_output

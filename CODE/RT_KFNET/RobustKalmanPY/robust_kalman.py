@@ -196,8 +196,6 @@ class RobustKalman():
                 else:
                     input_features = torch.cat([self.f1, self.f2, self.f3, self.f4], dim=0)
 
-                input_features = func.normalize(input_features, p=2, dim=0, eps=1e-12)
-
                 # Forward Step
                 self.c = self.nn(input_features)
 
