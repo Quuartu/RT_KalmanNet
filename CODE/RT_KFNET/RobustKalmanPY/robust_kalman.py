@@ -70,53 +70,59 @@ class RobustKalman():
     # Below one can choose to use either the closed form Jacobian or the numerical one from Pytorch
     def fnComputeJacobianF(self, x_n_temp):
         if self.hard_coded:
-            f_jac = torch.tensor([[self.model.alpha*self.model.beta*(torch.cos(self.model.phi+ self.model.beta*x_n_temp[0])), 0],[0, self.model.alpha*self.model.beta*(torch.cos(self.model.phi+ self.model.beta*x_n_temp[1]))]])
+            # torch.diag keeps the autograd graph (torch.tensor([...]) detached it)
+            f_jac = torch.diag(self.model.alpha*self.model.beta*torch.cos(self.model.phi + self.model.beta*x_n_temp))
         else:
             f_jac = torch.autograd.functional.jacobian(self.model.f, x_n_temp)
         return f_jac
     
     def fnComputeJacobianH(self, x_rekf_temp):
         if self.hard_coded:
-            h_jac = torch.tensor([[2*self.model.a*self.model.b*(self.model.c + self.model.b*x_rekf_temp[0]), 0],[0, 2*self.model.a*self.model.b*(self.model.c + self.model.b*x_rekf_temp[1])]])
+            h_jac = torch.diag(2*self.model.a*self.model.b*(self.model.c + self.model.b*x_rekf_temp))
         else:
             h_jac = torch.autograd.functional.jacobian(self.model.h,x_rekf_temp)
             
         return h_jac
     
-    def fnComputeTheta(self, P_pred):  # Da cambiare
+    def fnComputeTheta(self, P_pred):
+        # Solves g(theta) = tr((I - theta P)^-1 - I) + log det(I - theta P) - c = 0
         if self.c.item() == 0:
             return torch.tensor(0.0, dtype=P_pred.dtype, device=P_pred.device)
-        
-        with torch.no_grad():
-            value = torch.tensor([1])
-            t1 = torch.tensor([0])
-            e = torch.linalg.eigvals(P_pred)
-            r = torch.max(torch.abs(e))
-            t2 = (1-1e-5)*(torch.pow(r,-1))
 
-            
-            while torch.abs(value) >= 1e-5:
-                theta_val = 0.5*(t1+t2)
-                value = torch.trace(torch.linalg.solve(torch.eye(self.n) - theta_val * P_pred,torch.eye(self.n))-torch.eye(self.n)) + torch.log(torch.det(torch.eye(self.n) - theta_val * P_pred)) - self.c.detach()
+        # float64: in float32 tr(inv(A)-I) and logdet(A) (~1e-5) cancel below c~1e-6 (theta off by up to 86%)
+        I_n = torch.eye(self.n, dtype=torch.float64)
+        P64 = P_pred.double()
+        with torch.no_grad():
+            c = self.c.detach().double()
+            P = P64.detach()
+            t1 = torch.tensor(0.0, dtype=torch.float64)
+            t2 = (1-1e-5) / torch.linalg.eigvalsh(0.5*(P + P.T)).max()
+            # Bounded loop + tolerance relative to c: the old absolute 1e-5 gave a theta
+            # 20-30x too large for c~1e-8 and looped forever for c >~ 20 (float32)
+            for _ in range(200):
+                theta_val = 0.5*(t1 + t2)
+                A = I_n - theta_val*P
+                value = torch.trace(torch.linalg.inv(A) - I_n) + torch.linalg.slogdet(A)[1] - c
                 if value > 0:
                     t2 = theta_val
                 else:
                     t1 = theta_val
-
-            theta_init = theta_val.clone().detach()
+                if torch.abs(value) < 1e-4*c or (t2 - t1) <= 1e-6*t2:
+                    break
+            theta_init = theta_val
 
         if not self.use_nn:
-            return theta_init
+            return theta_init.to(P_pred.dtype)
 
-        I_n = torch.eye(self.n)
+        # Implicit function theorem w.r.t. BOTH c and P_pred:
+        # d theta = -(dg/dc dc + dg/dP dP) / (dg/dtheta). Dropping dg/dP made BPTT explode (~1e9).
+        A = I_n - theta_init*P64
+        g = torch.trace(torch.linalg.inv(A) - I_n) + torch.linalg.slogdet(A)[1] - self.c.double()
+        with torch.no_grad():
+            M = torch.linalg.inv(A)
+            dg_dtheta = torch.trace(M @ P @ M - M @ P).clamp(min=1e-12)
 
-        inv_mat = torch.linalg.solve(I_n - theta_init * P_pred, I_n)
-
-        dg_dtheta = torch.trace(inv_mat @ P_pred @ inv_mat - inv_mat @ P_pred)
-        denom = torch.clamp(dg_dtheta.detach(), min=1e-4, max=10.0)
-        theta_diff = theta_init + (self.c - self.c.detach()) / denom
-
-        return theta_diff
+        return (theta_init - (g - g.detach()) / dg_dtheta).to(P_pred.dtype)
 
     # Computation of the REKF
     def fnREKF(self, train: bool = False):

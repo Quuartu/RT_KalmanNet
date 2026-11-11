@@ -7,8 +7,13 @@ It is composed by
 2) a DNN with feedback
 """
 
+import math
 import torch
 import torch.nn as nn
+
+# c_t is mapped log-uniformly into [C_MIN, C_MAX] and starts at C0 (~EKF, since REKF -> EKF as c -> 0).
+# exp() with default init started at c~0.9, where the filter diverges at low SNR.
+LOG_C_MIN, LOG_C_MAX, LOG_C0 = math.log(1e-8), math.log(10.0), math.log(1e-5)
 
 
 class RT_KalmanNet_nn(nn.Module):
@@ -34,6 +39,8 @@ class RT_KalmanNet_nn(nn.Module):
 
         #output layer of the DNN
         self.output_layer = nn.Linear(hidden_sizes[-1], output_size_DNN)
+        self.output_layer.weight.data.mul_(0.01)
+        nn.init.constant_(self.output_layer.bias, math.log((LOG_C0 - LOG_C_MIN) / (LOG_C_MAX - LOG_C0)))
 
         #initial state of the DNN
         self.previous_output = torch.zeros(1,output_size_DNN)  # Assume batch_size=1, change if it necessary
@@ -62,7 +69,7 @@ class RT_KalmanNet_nn(nn.Module):
             dnn_output = torch.relu(layer(dnn_output))
             
         # output layer
-        final_output = torch.exp(self.output_layer(dnn_output)) #I apply exp to guarantee that the value c will be positive
+        final_output = torch.exp(LOG_C_MIN + torch.sigmoid(self.output_layer(dnn_output)) * (LOG_C_MAX - LOG_C_MIN))  # c in [C_MIN, C_MAX]
         
         # Update the previous output
         self.previous_output = final_output

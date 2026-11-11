@@ -7,8 +7,12 @@ It is composed by
 2) a DNN with feedback
 """
 
+import math
 import torch
 import torch.nn as nn
+
+# c_t is mapped log-uniformly into [C_MIN, C_MAX] and starts at C0 (~EKF, since REKF -> EKF as c -> 0).
+LOG_C_MIN, LOG_C_MAX, LOG_C0 = math.log(1e-8), math.log(10.0), math.log(1e-5)
 
 
 class RT_KalmanNet_GRU_nn(nn.Module):
@@ -32,6 +36,8 @@ class RT_KalmanNet_GRU_nn(nn.Module):
 
         # 3) Fully connected output layer
         self.output_layer = nn.Linear(self.hidden_dim, output_size_DNN)
+        self.output_layer.weight.data.mul_(0.01)
+        nn.init.constant_(self.output_layer.bias, math.log((LOG_C0 - LOG_C_MIN) / (LOG_C_MAX - LOG_C0)))
 
         # Stato nascosto iniziale h_0 della GRU: shape (num_layers, batch_size=1, hidden_dim)
         self.hn = torch.zeros(self.num_layers, 1, self.hidden_dim)
@@ -61,6 +67,6 @@ class RT_KalmanNet_GRU_nn(nn.Module):
         gru_out = gru_out.view(-1)
 
         # 3) Fully Connected Output Layer (sigmoid o softplus/exp per garantire c_t > 0)
-        final_output = torch.exp(self.output_layer(gru_out))
+        final_output = torch.exp(LOG_C_MIN + torch.sigmoid(self.output_layer(gru_out)) * (LOG_C_MAX - LOG_C_MIN))  # c in [C_MIN, C_MAX]
 
         return final_output
