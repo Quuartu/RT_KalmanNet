@@ -4,14 +4,18 @@ import torch
 import time
 import torch.nn.functional as func
 from KNet.RT_KalmanNet_nn import RT_KalmanNet_nn
+from KNet.RT_KalmanNet_GRU_nn import RT_KalmanNet_GRU_nn
 
 #%%
 # NOTE! There is a combination of numpy and torch thus if changing something use Tensors!
 class RobustKalman():
-    def __init__(self, SysModel, test_data, c : float = 1e-3, hard_coded: bool = False,use_nn: bool = False, input_feat_mode: int = 0, hidden_layers: list = [50], sl_model: int = 0, set_noise_matrices: bool = False, Q_mat = torch.eye(3), R_mat = torch.eye(3)):
+    def __init__(self, SysModel, test_data, c : float = 1e-3, hard_coded: bool = False,use_nn: bool = False, input_feat_mode: int = 0, hidden_layers: list = [50], sl_model: int = 0, set_noise_matrices: bool = False, Q_mat = torch.eye(3), R_mat = torch.eye(3), use_gru: bool = False):
         
         # Select whether to use the NN or regular REKF model
         self.use_nn = use_nn
+
+        # Select whether to use the original NN or the GRU version
+        self.use_gru = use_gru
         
         # Import the model from the SysModel class
         self.model = SysModel 
@@ -44,22 +48,6 @@ class RobustKalman():
         with torch.no_grad():
             self.Xrekf[:,0] = self.x0.squeeze(0)
         """
-        self.Xrekf_prev = self.x0.squeeze(0)
-        self.y_prev = torch.zeros(self.p)
-        self.Xn_prev = torch.zeros(self.n)
-        self.Xn = torch.zeros(self.n, self.T)
-        self.V = torch.zeros(self.n, self.n, self.T+1) 
-        
-        if self.sl_model == 0:
-            self.V_prev = 1e-3*torch.eye(2, 2)
-        else:
-            self.V_prev = 1e-3*torch.eye(3, 3)
-            
-        self.A = torch.zeros(self.n, self.n, self.T) 
-        self.C = torch.zeros(self.p, self.n, self.T) 
-        self.G = torch.zeros(self.n, self.p, self.T)
-        self.th = torch.zeros(self.T)
-
 
         if self.use_nn:
             self.input_feat_mode = input_feat_mode
@@ -74,7 +62,10 @@ class RobustKalman():
                 raise SystemExit("'input_feat_mode' must be an integer value between 0 and 3")
 
             # Initialize NN
-            self.nn = RT_KalmanNet_nn(input_size_fcl,10, hidden_layers,1)
+            if self.use_gru:
+                self.nn = RT_KalmanNet_GRU_nn(input_size_fcl, 10, hidden_layers, 1)
+            else:
+                self.nn = RT_KalmanNet_nn(input_size_fcl, 10, hidden_layers, 1)
         
     # Below one can choose to use either the closed form Jacobian or the numerical one from Pytorch
     def fnComputeJacobianF(self, x_n_temp):
@@ -92,63 +83,97 @@ class RobustKalman():
             
         return h_jac
     
-    def fnComputeTheta(self, P_pred):
+    def fnComputeTheta(self, P_pred):  # Da cambiare
+        if self.c.item() == 0:
+            return torch.tensor(0.0, dtype=P_pred.dtype, device=P_pred.device)
         
-        value = torch.tensor([1])
-        t1 = torch.tensor([0])
-        e = torch.linalg.eig(P_pred)[0]
-        r = torch.max(torch.abs(e))
-        t2 = (1-1e-5)*(torch.pow(r,-1))
-        
-        while torch.abs(value) >= 1e-5:
-            theta = 0.5*(t1+t2)
-            value = torch.trace(torch.linalg.solve(torch.eye(self.n) - theta * P_pred,torch.eye(self.n))-torch.eye(self.n)) + torch.log(torch.det(torch.eye(self.n) - theta * P_pred)) - self.c
-            if value > 0:
-                t2 = theta
-            else:
-                t1 = theta
-        
-        return theta
+        with torch.no_grad():
+            value = torch.tensor([1])
+            t1 = torch.tensor([0])
+            e = torch.linalg.eigvals(P_pred)
+            r = torch.max(torch.abs(e))
+            t2 = (1-1e-5)*(torch.pow(r,-1))
 
-    # Computation of the REKF 
+            
+            while torch.abs(value) >= 1e-5:
+                theta_val = 0.5*(t1+t2)
+                value = torch.trace(torch.linalg.solve(torch.eye(self.n) - theta_val * P_pred,torch.eye(self.n))-torch.eye(self.n)) + torch.log(torch.det(torch.eye(self.n) - theta_val * P_pred)) - self.c.detach()
+                if value > 0:
+                    t2 = theta_val
+                else:
+                    t1 = theta_val
+
+            theta_init = theta_val.clone().detach()
+
+        if not self.use_nn:
+            return theta_init
+
+        I_n = torch.eye(self.n)
+
+        inv_mat = torch.linalg.solve(I_n - theta_init * P_pred, I_n)
+
+        dg_dtheta = torch.trace(inv_mat @ P_pred @ inv_mat - inv_mat @ P_pred)
+        denom = torch.clamp(dg_dtheta.detach(), min=1e-4, max=10.0)
+        theta_diff = theta_init + (self.c - self.c.detach()) / denom
+
+        return theta_diff
+
+    # Computation of the REKF
     def fnREKF(self, train: bool = False):
+
+        if self.use_nn:
+            if self.use_gru:
+                self.nn.init_hidden()
+            else:
+                self.nn.previous_output = torch.zeros(1, 1)
+
         # Setting the NN to training or evaluation
         if self.use_nn:
             if train:
                 self.nn.train()
             else:
                 self.nn.eval()
-                # torch.no_grad()
 
             self.c_array = []
+            
 
+        self.Xrekf_prev = self.x0.squeeze(0).clone()
+        self.y_prev = torch.zeros(self.p)
+        self.Xn_prev = torch.zeros(self.n)
+        self.V_prev = 1e-3 * torch.eye(self.n, self.n)
+        self.Xrekf = torch.zeros(self.n, self.T + 1)
+        self.Xn = torch.zeros(self.n, self.T)
+        self.V = torch.zeros(self.n, self.n, self.T + 1)
+        self.A = torch.zeros(self.n, self.n, self.T)
+        self.C = torch.zeros(self.p, self.n, self.T)
+        self.th = torch.zeros(self.T)
         start = time.time()
-        
+
         # Forward Step
         for i in range(0, self.T):
 
             # C_t
+            self.C = self.C.clone()
             self.C[:, :, i] = self.fnComputeJacobianH(self.Xrekf_prev)
 
             # L_t
+
             L = self.V_prev @ torch.transpose(self.C[:, :, i], 0, 1) @ torch.linalg.solve(
                 self.C[:, :, i] @ self.V_prev @ torch.transpose(self.C[:, :, i], 0, 1) + self.R, torch.eye(self.p))
 
             # h(\hat x_t)
             hn = self.model.h(self.Xrekf_prev)
 
-            # \hat x_t|t 
+            # \hat x_t|t
+            self.Xn = self.Xn.clone()
             self.Xn[:, i] = self.Xrekf_prev + (L @ (self.y[:, i] - hn))
 
             # A_t
+            self.A = self.A.clone()
             self.A[:, :, i] = self.fnComputeJacobianF(self.Xn[:, i])
-
-            # G_t
-            self.G[:, :, i] = self.A[:, :, i] @ L
 
             # \hat x_t+1
             self.Xrekf = self.Xrekf.clone()
-
             self.Xrekf[:, i + 1] = torch.squeeze(self.model.f(self.Xn[:, i]))
 
             # P_t+1
@@ -156,10 +181,10 @@ class RobustKalman():
 
             if self.use_nn:
                 # Compute input features F1,F2,F3,F4
-                self.f1 = self.y[:,i] - self.y_prev         # misura sensore corrente - misura sensore precedente
-                self.f2 = self.y[:, i] - hn                 # misura sensore corrente - stima attuale sensore
-                self.f3 = self.Xn[:,i] - self.Xn_prev       # stima attuale stato - stima precedente stato
-                self.f4 = self.Xn[:, i] - self.Xrekf_prev   # stima attuale stato - stima attuale stato filtrata
+                self.f1 = self.y[:,i] - self.y_prev
+                self.f2 = self.y[:, i] - hn
+                self.f3 = self.Xn[:,i] - self.Xn_prev
+                self.f4 = self.Xn[:, i] - self.Xrekf_prev
 
                 # Stacking input features [F1, F2, F4]
                 if self.input_feat_mode == 0:
@@ -171,17 +196,26 @@ class RobustKalman():
                 else:
                     input_features = torch.cat([self.f1, self.f2, self.f3, self.f4], dim=0)
 
-                # Forward Step TOLLERANZA C
+                input_features = func.normalize(input_features, p=2, dim=0, eps=1e-12)
+
+                # Forward Step
                 self.c = self.nn(input_features)
 
                 self.c_array.append(self.c.item())
 
-            # th_t
-            self.th[i] = self.fnComputeTheta(P)
+            if self.c == 0 and not self.use_nn:
+                self.th[i] = 0.0
+                self.V[:, :, i + 1] = P
+            else:
+                # th_t
+                self.th = self.th.clone()
+                self.th[i] = self.fnComputeTheta(P)
 
-            # V_t+1
-            self.V[:, :, i + 1] = torch.linalg.solve(
+                # V_t+1
+                self.V = self.V.clone()
+                self.V[:, :, i + 1] = torch.linalg.solve(
                 torch.linalg.solve(P, torch.eye(self.n)) - self.th[i] * torch.eye(self.n), torch.eye(self.n))
+            
             self.V_prev = self.V[:, :, i + 1]
 
             # Update Xrekf_prev
@@ -197,6 +231,6 @@ class RobustKalman():
         t = end - start
 
         if self.use_nn:
-            return [self.Xrekf, self.c_array, self.V, t]
+            return [self.Xn, self.c_array, self.V, t]
         else:
-            return [self.Xrekf, self.V, t]
+            return [self.Xn, self.V, t]

@@ -27,15 +27,15 @@ class RT_KalmanNet_nn(nn.Module):
         #First layer of the DNN (it takes output of the fc layer + previous output of the DNN)
         self.dnn_input_layer = nn.Linear(output_size_fcl + output_size_DNN, hidden_sizes[0])
 
-        #Other layer of the DNN - qui ogni layer viene collegato al successivo, quindi creando una lista di layer interconnessi -> DNN
+        #Other layer of the DNN
         self.dnn_hidden_layers = nn.ModuleList()#preparing the list to save other layer
         for i in range(len(hidden_sizes) - 1): #adding the various layers
             self.dnn_hidden_layers.append(nn.Linear(hidden_sizes[i], hidden_sizes[i + 1]))
 
-        #output layer of the DNN - prende la dimensione dell'ultimo hidden layer e la riduce ad una dimensione finita (ad esempio Guadagno di Kalman)
+        #output layer of the DNN
         self.output_layer = nn.Linear(hidden_sizes[-1], output_size_DNN)
 
-        #initial state of the DNN - non avendo il passato, inizializzo a zero l'output precedente della DNN
+        #initial state of the DNN
         self.previous_output = torch.zeros(1,output_size_DNN)  # Assume batch_size=1, change if it necessary
 
     def forward(self, x):
@@ -65,6 +65,6 @@ class RT_KalmanNet_nn(nn.Module):
         final_output = torch.sigmoid(self.output_layer(dnn_output)) #I apply exp to guarantee that the value c will be positive
         
         # Update the previous output
-        self.previous_output = final_output.clone().detach().requires_grad_(False)# disable backpropagation for this variable
+        self.previous_output = final_output
 
         return final_output

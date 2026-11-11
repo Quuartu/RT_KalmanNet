@@ -162,10 +162,10 @@ class KalmanNetNN(torch.nn.Module):
         
         #normalize with euclidean norm (p=2) along dimension one (dim=1) the tensor obs_diff adding a small value to normalization
         #called (eps=1e-12) to avoid division by zero 
-        obs_diff = func.normalize(obs_diff, p=2, dim=1, eps=1e-12, out=None)
-        obs_innov_diff = func.normalize(obs_innov_diff, p=2, dim=1, eps=1e-12, out=None)
-        fw_evol_diff = func.normalize(fw_evol_diff, p=2, dim=1, eps=1e-12, out=None)
-        fw_update_diff = func.normalize(fw_update_diff, p=2, dim=1, eps=1e-12, out=None)
+        #obs_diff = func.normalize(obs_diff, p=2, dim=1, eps=1e-12, out=None)
+        #obs_innov_diff = func.normalize(obs_innov_diff, p=2, dim=1, eps=1e-12, out=None)
+        #fw_evol_diff = func.normalize(fw_evol_diff, p=2, dim=1, eps=1e-12, out=None)
+        #fw_update_diff = func.normalize(fw_update_diff, p=2, dim=1, eps=1e-12, out=None)
 
         # Kalman Gain Network Step
         KG = self.KGain_step(obs_diff, obs_innov_diff, fw_evol_diff, fw_update_diff)

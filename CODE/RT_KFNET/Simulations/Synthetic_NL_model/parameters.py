@@ -31,12 +31,19 @@ delta_full = 0.01
 a = b = 1
 c = 0
 
+alpha_part = 1.0
+beta_part = 1.0
+phi_part = 0.0
+delta_part = 0.0
+
 #################################################################
 ### State evolution function f for Synthetic Non Linear Model:###
 #################################################################
 def f(x):
     return alpha_full * torch.sin(beta_full * x + phi_full) + delta_full
 
+def f_partial(x):
+    return alpha_part * torch.sin(beta_part * x + phi_part) + delta_part
 
 #################################################################
 ### Observation function f for Synthetic Non Linear Model:    ###
