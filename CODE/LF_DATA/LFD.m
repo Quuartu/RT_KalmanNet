@@ -9,7 +9,7 @@ A = [1 dt;
 C = [1 0];
 Q = 0.01 * [dt^4/4 dt^3/2;
          dt^3/2 dt^2];
-B = [sqrt(Q) zeros(2,1)];
+B = [sqrtm(Q) zeros(2,1)];
 R = 1;
 D = [0 0 sqrt(R)];
 n = size(A,1);
@@ -46,9 +46,10 @@ for k = 1:M
 end
 
 
-% LFM data
+% LFM data c constant
+c_vals = linspace(0.1, 0.9, cM);
 for j = 1:cM
-    c(j) = 1;
+    c(j) = c_vals(j);
     [GR, VR, PR]=robust_filter(A,B,C,D,c(j),T,V0,x0,yn(:,:,1));
     for k = 1:M
         [yw(:,:,k,j),xw(:,:,k,j)]=LFM_data(A,B,C,D,GR,PR,VR,x0);
@@ -56,3 +57,17 @@ for j = 1:cM
 end
 
 save data
+
+% LFM data c variable
+t = (1:T)';
+    
+ct = 0.3 - 0.3*cos(2*pi*t/T);
+[GR, VR, PR]=robust_filter(A,B,C,D,ct,T,V0,x0,yn(:,:,1));
+
+yw_v = zeros(p,round(T/2),M);
+xw_v = zeros(n,round(T/2)+1,M);
+for k = 1:M
+        [yw_v(:,:,k),xw_v(:,:,k)]=LFM_data(A,B,C,D,GR,PR,VR,x0);
+end
+
+save data_cvar yw_v xw_v ct

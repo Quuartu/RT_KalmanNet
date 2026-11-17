@@ -19,6 +19,9 @@ Y= zeros(m,T);
 V(:,:,1)=V0;
 
 % iterative part
+if isscalar(c)
+    c = c*ones(T,1);
+end
 for i=1:T
     G(:,:,i) = A*V(:,:,i)*C'*inv(C*V(:,:,i)*C'+R);
     Y(:,i) = C * x;
@@ -26,6 +29,6 @@ for i=1:T
     P(:,:,i+1) = (A-G(:,:,i)*C)*V(:,:,i)*(A-G(:,:,i)*C)'...
         +(B-G(:,:,i)*D)*(B-G(:,:,i)*D)';
     % theta_t
-    th = theta(P(:,:,i+1),c);
+    th = theta(P(:,:,i+1),c(i));
     V(:,:,i+1) = inv(inv(P(:,:,i+1))-th*eye(n));
 end

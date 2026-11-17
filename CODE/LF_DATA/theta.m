@@ -19,4 +19,3 @@ while abs(value)>=10^-9
     end
 end
 end
-
