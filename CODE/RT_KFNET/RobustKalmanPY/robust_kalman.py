@@ -9,7 +9,7 @@ from KNet.RT_KalmanNet_GRU_nn import RT_KalmanNet_GRU_nn
 #%%
 # NOTE! There is a combination of numpy and torch thus if changing something use Tensors!
 class RobustKalman():
-    def __init__(self, SysModel, test_data, c : float = 1e-3, hard_coded: bool = False,use_nn: bool = False, input_feat_mode: int = 0, hidden_layers: list = [50], sl_model: int = 0, set_noise_matrices: bool = False, Q_mat = torch.eye(3), R_mat = torch.eye(3), use_gru: bool = False):
+    def __init__(self, SysModel, test_data, c : float = 1e-3, hard_coded: bool = False,use_nn: bool = False, input_feat_mode: int = 0, hidden_layers: list = [50], sl_model: int = 0, set_noise_matrices: bool = False, Q_mat = torch.eye(3), R_mat = torch.eye(3), use_gru: bool = False, V0 = None, F_jac = None, H_jac = None):
         
         # Select whether to use the NN or regular REKF model
         self.use_nn = use_nn
@@ -38,6 +38,12 @@ class RobustKalman():
         # Preallocation of memory for the computation
         self.n = torch.Tensor.numpy(self.Q).shape[0] #state dimension
         self.p = torch.Tensor.numpy(self.R).shape[0] #output dimension
+
+        # Initial error covariance V_0 (default 1e-3*I; Task 3 passes V0 = I as in LFD.m)
+        self.V0 = V0 if V0 is not None else 1e-3 * torch.eye(self.n, self.n)
+        # Constant Jacobians for linear models (skip autograd); None -> computed as before
+        self.F_jac = F_jac
+        self.H_jac = H_jac
         
         if self.use_nn:
             self.Xrekf = torch.zeros(self.n, self.T+1, requires_grad=True) 
@@ -58,8 +64,10 @@ class RobustKalman():
                 input_size_fcl = self.p + self.p + self.n
             elif self.input_feat_mode == 3:     # Case {F1,F2,F3,F4}
                 input_size_fcl = self.p + self.p + self.n + self.n
+            elif self.input_feat_mode == 4:     # Case {F2,F4}
+                input_size_fcl = self.p + self.n
             else:
-                raise SystemExit("'input_feat_mode' must be an integer value between 0 and 3")
+                raise SystemExit("'input_feat_mode' must be an integer value between 0 and 4")
 
             # Initialize NN
             if self.use_gru:
@@ -69,6 +77,8 @@ class RobustKalman():
         
     # Below one can choose to use either the closed form Jacobian or the numerical one from Pytorch
     def fnComputeJacobianF(self, x_n_temp):
+        if self.F_jac is not None:
+            return self.F_jac
         if self.hard_coded:
             # torch.diag keeps the autograd graph (torch.tensor([...]) detached it)
             f_jac = torch.diag(self.model.alpha*self.model.beta*torch.cos(self.model.phi + self.model.beta*x_n_temp))
@@ -77,6 +87,8 @@ class RobustKalman():
         return f_jac
     
     def fnComputeJacobianH(self, x_rekf_temp):
+        if self.H_jac is not None:
+            return self.H_jac
         if self.hard_coded:
             h_jac = torch.diag(2*self.model.a*self.model.b*(self.model.c + self.model.b*x_rekf_temp))
         else:
@@ -146,7 +158,7 @@ class RobustKalman():
         self.Xrekf_prev = self.x0.squeeze(0).clone()
         self.y_prev = torch.zeros(self.p)
         self.Xn_prev = torch.zeros(self.n)
-        self.V_prev = 1e-3 * torch.eye(self.n, self.n)
+        self.V_prev = self.V0.clone()
         self.Xrekf = torch.zeros(self.n, self.T + 1)
         self.Xn = torch.zeros(self.n, self.T)
         self.V = torch.zeros(self.n, self.n, self.T + 1)
@@ -199,6 +211,8 @@ class RobustKalman():
                     input_features = torch.cat([self.f1, self.f2, self.f4], dim=0)
                 elif self.input_feat_mode == 2:
                     input_features = torch.cat([self.f1, self.f3, self.f4], dim=0)
+                elif self.input_feat_mode == 4:
+                    input_features = torch.cat([self.f2, self.f4], dim=0)
                 else:
                     input_features = torch.cat([self.f1, self.f2, self.f3, self.f4], dim=0)
 
