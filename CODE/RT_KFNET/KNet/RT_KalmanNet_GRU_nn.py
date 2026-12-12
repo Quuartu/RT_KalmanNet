@@ -19,19 +19,19 @@ class RT_KalmanNet_GRU_nn(nn.Module):
     def __init__(self, input_size_fcl,output_size_fcl, hidden_sizes, output_size_DNN):
         """
         Args:
-            input_size (int): Numero di neuroni in ingresso al Fully Connected Layer.
-            hidden_sizes (list of int): Lista con il numero di neuroni per ogni hidden layer della DNN.
-            output_size (int): Numero di neuroni in uscita dalla DNN.
+            input_size (int): Number of input neurons of the Fully Connected Layer.
+            hidden_sizes (list of int): List with the number of neurons of each hidden layer of the DNN.
+            output_size (int): Number of output neurons of the DNN.
         """
         super().__init__()
 
         #Creation of the fully connected layer
         self.fcl = nn.Linear(input_size_fcl, output_size_fcl)
 
-        # 2) Core GRU layer (sostituisce la DNN con feedback manuale)
-        # Usiamo hidden_sizes[0] come dimensione dello stato nascosto della GRU
+        # 2) Core GRU layer (replaces the DNN with manual feedback)
+        # We use hidden_sizes[0] as the dimension of the GRU hidden state
         self.hidden_dim = hidden_sizes[0] if isinstance(hidden_sizes, list) else hidden_sizes
-        self.num_layers = 1  # 1 layer GRU come in Figura 3 del paper
+        self.num_layers = 1  # 1 GRU layer as in Figure 3 of the paper
         self.gru = nn.GRU(input_size=output_size_fcl, hidden_size=self.hidden_dim, num_layers=self.num_layers)
 
         # 3) Fully connected output layer
@@ -39,11 +39,11 @@ class RT_KalmanNet_GRU_nn(nn.Module):
         self.output_layer.weight.data.mul_(0.01)
         nn.init.constant_(self.output_layer.bias, math.log((LOG_C0 - LOG_C_MIN) / (LOG_C_MAX - LOG_C0)))
 
-        # Stato nascosto iniziale h_0 della GRU: shape (num_layers, batch_size=1, hidden_dim)
+        # Initial hidden state h_0 of the GRU: shape (num_layers, batch_size=1, hidden_dim)
         self.hn = torch.zeros(self.num_layers, 1, self.hidden_dim)
 
     def init_hidden(self):
-        """Resetta lo stato nascosto h_0 a zero all'inizio di ogni nuova sequenza (per BPTT)"""
+        """Resets the hidden state h_0 to zero at the start of each new sequence (for BPTT)"""
         self.hn = torch.zeros(self.num_layers, 1, self.hidden_dim)
 
     def forward(self, x):
@@ -57,16 +57,16 @@ class RT_KalmanNet_GRU_nn(nn.Module):
         # Fully Connected Layer
         x = torch.relu(self.fcl(x))
         
-        # Adatta le dimensioni per nn.GRU: (seq_len=1, batch_size=1, input_size=output_size_fcl)
+        # Reshape for nn.GRU: (seq_len=1, batch_size=1, input_size=output_size_fcl)
         x_gru_in = x.view(1, 1, -1)
 
-        # 2) Passaggio nella GRU (mantiene il grafo connesso nel tempo per la BPTT!)
+        # 2) Pass through the GRU (keeps the graph connected over time for BPTT!)
         gru_out, self.hn = self.gru(x_gru_in, self.hn)
 
-        # Rimuove le dimensioni (1, 1, hidden_dim) -> (hidden_dim,)
+        # Remove the dimensions (1, 1, hidden_dim) -> (hidden_dim,)
         gru_out = gru_out.view(-1)
 
-        # 3) Fully Connected Output Layer (sigmoid o softplus/exp per garantire c_t > 0)
+        # 3) Fully Connected Output Layer (sigmoid or softplus/exp to guarantee c_t > 0)
         final_output = torch.exp(LOG_C_MIN + torch.sigmoid(self.output_layer(gru_out)) * (LOG_C_MAX - LOG_C_MIN))  # c in [C_MIN, C_MAX]
 
         return final_output

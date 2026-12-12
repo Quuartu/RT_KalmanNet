@@ -20,9 +20,9 @@ class RT_KalmanNet_nn(nn.Module):
     def __init__(self, input_size_fcl,output_size_fcl, hidden_sizes, output_size_DNN):
         """
         Args:
-            input_size (int): Numero di neuroni in ingresso al Fully Connected Layer.
-            hidden_sizes (list of int): Lista con il numero di neuroni per ogni hidden layer della DNN.
-            output_size (int): Numero di neuroni in uscita dalla DNN.
+            input_size (int): Number of input neurons of the Fully Connected Layer.
+            hidden_sizes (list of int): List with the number of neurons of each hidden layer of the DNN.
+            output_size (int): Number of output neurons of the DNN.
         """
         super().__init__()
 
