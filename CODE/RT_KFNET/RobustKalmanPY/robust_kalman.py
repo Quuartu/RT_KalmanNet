@@ -9,14 +9,16 @@ from KNet.RT_KalmanNet_GRU_nn import RT_KalmanNet_GRU_nn
 #%%
 # NOTE! There is a combination of numpy and torch thus if changing something use Tensors!
 class RobustKalman():
-    def __init__(self, SysModel, test_data, c : float = 1e-3, hard_coded: bool = False,use_nn: bool = False, input_feat_mode: int = 0, hidden_layers: list = [50], sl_model: int = 0, set_noise_matrices: bool = False, Q_mat = torch.eye(3), R_mat = torch.eye(3), use_gru: bool = False, V0 = None, F_jac = None, H_jac = None):
+    def __init__(self, SysModel, test_data, c : float = 1e-3, hard_coded: bool = False,use_nn: bool = False, input_feat_mode: int = 0, hidden_layers: list = [50], sl_model: int = 0, set_noise_matrices: bool = False, Q_mat = torch.eye(3), R_mat = torch.eye(3), use_gru: bool = False, V0 = None, F_jac = None, H_jac = None, predict_first: bool = False):
         
         # Select whether to use the NN or regular REKF model
         self.use_nn = use_nn
 
         # Select whether to use the original NN or the GRU version
         self.use_gru = use_gru
-        
+
+        self.predict_first = predict_first
+
         # Import the model from the SysModel class
         self.model = SysModel 
         self.x0 = torch.transpose(SysModel.m1x_0, 0, 1)
@@ -159,6 +161,12 @@ class RobustKalman():
         self.y_prev = torch.zeros(self.p)
         self.Xn_prev = torch.zeros(self.n)
         self.V_prev = self.V0.clone()
+
+        if self.predict_first:
+            F0 = self.fnComputeJacobianF(self.Xrekf_prev)
+            self.Xrekf_prev = torch.squeeze(self.model.f(self.Xrekf_prev))
+            self.V_prev = F0 @ self.model.m2x_0 @ F0.T + self.Q
+
         self.Xrekf = torch.zeros(self.n, self.T + 1)
         self.Xn = torch.zeros(self.n, self.T)
         self.V = torch.zeros(self.n, self.n, self.T + 1)
