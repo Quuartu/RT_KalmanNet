@@ -1,6 +1,14 @@
-matplotlib==3.3.4       
-numpy==1.20.1           
-pyParticleEst==1.1.4
-scipy==1.8.1
-seaborn==0.11.1
-torch==1.10.1           
+# Python 3.10 (tested with 3.10.22)
+torch==2.0.1
+numpy==1.23.5
+scipy==1.10.1
+pandas==2.3.3
+matplotlib==3.7.1
+seaborn==0.12.2
+plotly==5.14.0
+tqdm==4.65.0
+# Jupyter
+notebook==7.6.5
+ipykernel==6.29.5
+ipywidgets==8.1.8
+nbformat==5.7.3
