@@ -1,6 +1,6 @@
 # RT-KalmanNet: learning the robustness tolerance of a Kalman filter
 
-University project by Francesco Visentini, Davide Quartucci and Manuel Tonini.
+University project by [Francesco Visentini](https://github.com/fvisentini03-a11y), [Davide Quartucci](https://github.com/Quuartu) and [Manuel Tonini](https://github.com/matrimanuel), with the collaboration of [Shenglun Yi](https://yishenglun.github.io/).
 
 A recurrent network learns, at every time step, the tolerance $c_t$ of a Robust Extended Kalman Filter (REKF), while the filter equations stay model-based.
 
