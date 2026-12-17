@@ -11,3 +11,7 @@ __pycache__/
 .ipynb_checkpoints/
 .DS_Store
 **/.DS_Store
+
+.claude/
+DOCUMENTAZIONE*
+*.pth
