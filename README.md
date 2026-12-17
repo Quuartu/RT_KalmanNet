@@ -7,7 +7,7 @@ A recurrent network learns, at every time step, the tolerance $c_t$ of a Robust 
 ## Origin of the code
 
 - The base is [KalmanNet](https://github.com/KalmanNet/KalmanNet_TSP) (Revach et al.).
-- Initial modifications towards RT-KalmanNet (robust filtering) were provided by Shenglun Yi (University of Padova).
+- Initial modifications towards RT-KalmanNet (robust filtering) were provided by [Shenglun Yi](https://yishenglun.github.io/) (National University of Defense Technology, previously University of Padova).
 - Our work on top of it is visible in the commit history.
 
 ## Method
@@ -31,6 +31,18 @@ With $c_t = 0$ it reduces to the EKF. RT-KalmanNet outputs $c_t \in [10^{-8}, 10
 
 ## Results
 
+### Learned vs true tolerance (Task 3)
+
+GRU core on least-favorable data from the constant-velocity model.
+
+![Learned and true tolerance](docs/figures/task3_ct.png)
+
+- Constant case: after the first 20 steps the learned $c$ averages 0.285, against a true value of 0.278.
+- Slowly varying case: the mean learned $c_t$ is close to the true profile (mean absolute gap 0.009, maximum 0.038).
+- Limitation: all trajectories share the same $c_t$ profile and the MSE is very flat in $c$. These plots show that the GRU learned that profile in time, not that it estimates $c_t$ from the measurements.
+
+### Filter comparison on the non-linear model (Task 4)
+
 Synthetic non-linear model, partial model information, test MSE in dB (lower is better), $q^2/r^2 = -20$ dB.
 
 | $1/r^2$ [dB] | EKF | REKF | RT-KNet (MLP) | RT-KNet (GRU) | KalmanNet |
@@ -47,16 +59,6 @@ Synthetic non-linear model, partial model information, test MSE in dB (lower is 
 - MLP and GRU cores perform similarly (within 0.4 dB).
 - KalmanNet is best throughout: it learns the whole gain, not a single scalar. It was also trained on more data (1000 trajectories against 100).
 - With full model information all model-based filters coincide and KalmanNet is within 0.12 dB of them.
-
-## Task 3: learned vs true tolerance
-
-GRU core on least-favorable data from the constant-velocity model.
-
-![Learned and true tolerance](docs/figures/task3_ct.png)
-
-- Constant case: after the first 20 steps the learned $c$ averages 0.285, against a true value of 0.278.
-- Slowly varying case: the mean learned $c_t$ is close to the true profile (mean absolute gap 0.009, maximum 0.038).
-- Limitation: all trajectories share the same $c_t$ profile and the MSE is very flat in $c$. These plots show that the GRU learned that profile in time, not that it estimates $c_t$ from the measurements.
 
 Full tables, other Task 3 runs and computational times are in [Summary_of_the_Results.pdf](Summary_of_the_Results.pdf). Printouts of the Task 3 runs are in [`Results/`](Results).
 
