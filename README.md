@@ -48,7 +48,7 @@ Synthetic non-linear model, partial model information, test MSE in dB (lower is 
 - KalmanNet is best throughout: it learns the whole gain, not a single scalar. It was also trained on more data (1000 trajectories against 100).
 - With full model information all model-based filters coincide and KalmanNet is within 0.12 dB of them.
 
-Full tables, Task 3 plots and computational times are in [Summary_of_the_Results.pdf](Summary_of_the_Results.pdf). Notebook printouts are in [`Results/`](Results).
+Full tables, Task 3 plots and computational times are in [Summary_of_the_Results.pdf](Summary_of_the_Results.pdf). Printouts of the Task 3 runs are in [`Results/`](Results).
 
 ## Layout
 
