@@ -48,7 +48,17 @@ Synthetic non-linear model, partial model information, test MSE in dB (lower is 
 - KalmanNet is best throughout: it learns the whole gain, not a single scalar. It was also trained on more data (1000 trajectories against 100).
 - With full model information all model-based filters coincide and KalmanNet is within 0.12 dB of them.
 
-Full tables, Task 3 plots and computational times are in [Summary_of_the_Results.pdf](Summary_of_the_Results.pdf). Printouts of the Task 3 runs are in [`Results/`](Results).
+## Task 3: learned vs true tolerance
+
+GRU core on least-favorable data from the constant-velocity model.
+
+![Learned and true tolerance](docs/figures/task3_ct.png)
+
+- Constant case: after the first 20 steps the learned $c$ averages 0.285, against a true value of 0.278.
+- Slowly varying case: the mean learned $c_t$ is close to the true profile (mean absolute gap 0.009, maximum 0.038).
+- Limitation: all trajectories share the same $c_t$ profile and the MSE is very flat in $c$. These plots show that the GRU learned that profile in time, not that it estimates $c_t$ from the measurements.
+
+Full tables, other Task 3 runs and computational times are in [Summary_of_the_Results.pdf](Summary_of_the_Results.pdf). Printouts of the Task 3 runs are in [`Results/`](Results).
 
 ## Layout
 
@@ -72,7 +82,7 @@ pip install -r requirements.txt
 jupyter notebook main_Robust_KNet.ipynb
 ```
 
-In the notebook, `PARTIAL_INFO` switches between full and partial model knowledge (the table above uses `True`). Task 3 reads `CODE/LF_DATA/data.mat` and `data_cvar.mat`.
+In the notebook, `PARTIAL_INFO` switches between full and partial model knowledge (the default is `True`, as in the table above; the saved cell outputs come from a full-information run). Task 3 reads `CODE/LF_DATA/data.mat` and `data_cvar.mat`.
 
 ## References
 
